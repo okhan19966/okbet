@@ -1,0 +1,198 @@
+name: APK olustur
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Android projesini hazirla
+        run: |
+          set -e
+          HTML="$(find . -maxdepth 1 -type f -name '*.html' | head -n 1)"
+          if [ -z "$HTML" ]; then echo "Depoda .html dosyasi bulunamadi"; exit 1; fi
+          A=app/src/main
+          mkdir -p $A/assets $A/java/com/macarsivi/app $A/res/values $A/res/values-night \
+                   $A/res/drawable $A/res/mipmap-anydpi $A/res/mipmap-anydpi-v26
+          cp "$HTML" $A/assets/index.html
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'MacArsivi'
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=true
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+              namespace = 'com.macarsivi.app'
+              compileSdk = 34
+              defaultConfig {
+                  applicationId = 'com.macarsivi.app'
+                  minSdk = 24
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = '1.0'
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+          EOF
+
+          cat > $A/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:allowBackup="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:theme="@style/AppTheme">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > $A/java/com/macarsivi/app/MainActivity.java <<'EOF'
+          package com.macarsivi.app;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          public class MainActivity extends Activity {
+              private WebView web;
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  web = new WebView(this);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setAllowFileAccess(true);
+                  web.setWebViewClient(new WebViewClient());
+                  setContentView(web);
+                  if (state != null) web.restoreState(state);
+                  else web.loadUrl("file:///android_asset/index.html");
+              }
+
+              @Override
+              protected void onSaveInstanceState(Bundle out) {
+                  super.onSaveInstanceState(out);
+                  web.saveState(out);
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (web.canGoBack()) web.goBack();
+                  else super.onBackPressed();
+              }
+          }
+          EOF
+
+          cat > $A/res/values/strings.xml <<'EOF'
+          <resources><string name="app_name">Maç Arşivi</string></resources>
+          EOF
+
+          cat > $A/res/values/colors.xml <<'EOF'
+          <resources><color name="ic_bg">#D9480F</color></resources>
+          EOF
+
+          cat > $A/res/values/styles.xml <<'EOF'
+          <resources>
+              <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+                  <item name="android:statusBarColor">#D9480F</item>
+                  <item name="android:windowBackground">@android:color/white</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > $A/res/values-night/styles.xml <<'EOF'
+          <resources>
+              <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+                  <item name="android:statusBarColor">#17100B</item>
+                  <item name="android:windowBackground">@android:color/black</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > $A/res/drawable/ic_fg.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#FFFFFF" android:pathData="M36,62h9v14h-9z M49.5,48h9v28h-9z M63,34h9v42h-9z" />
+          </vector>
+          EOF
+
+          cat > $A/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_bg" />
+              <foreground android:drawable="@drawable/ic_fg" />
+          </adaptive-icon>
+          EOF
+
+          cat > $A/res/mipmap-anydpi/ic_launcher.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="48dp" android:height="48dp"
+              android:viewportWidth="48" android:viewportHeight="48">
+              <path android:fillColor="#D9480F" android:pathData="M24,2a22,22 0,1 0,0.01 0z" />
+              <path android:fillColor="#FFFFFF" android:pathData="M14,30h5v8h-5z M21.5,22h5v16h-5z M29,14h5v24h-5z" />
+          </vector>
+          EOF
+
+      - name: APK derle
+        run: gradle assembleDebug --no-daemon
+
+      - name: APK'yi Releases bolumune koy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk MacArsivi.apk
+          gh release create "v${{ github.run_number }}" MacArsivi.apk \
+            --title "Maç Arşivi v${{ github.run_number }}" \
+            --notes "Telefona indirip kurun: MacArsivi.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MacArsivi-apk
+          path: MacArsivi.apk
